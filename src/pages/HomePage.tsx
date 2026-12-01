@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import AppLayout from "@/components/AppLayout";
 import SEO from "@/components/SEO";
 import TmdbHero from "@/components/TmdbHero";
@@ -7,10 +9,12 @@ import CategoryChips from "@/components/CategoryChips";
 import InlineAdRow from "@/components/InlineAdRow";
 import StreamingBrandsRow from "@/components/StreamingBrandsRow";
 import BannerAd468 from "@/components/BannerAd468";
+import { useMyList } from "@/hooks/useMyList";
 import {
   useTrendingMovies,
   useTrendingTv,
   useTopRatedMovies,
+  useMovieRecommendations,
   useUpcomingMovies,
   useNowPlayingMovies,
   usePopularMovies,
@@ -24,12 +28,33 @@ import {
   useDocumentaryMovies,
   useDocumentaryTv,
 } from "@/hooks/useTmdb";
-import { GENRES } from "@/lib/tmdb";
+import {
+  GENRES,
+  movieRecommendations,
+  movieSimilar,
+  searchMovies,
+  tvRecommendations,
+  tvSimilar,
+} from "@/lib/tmdb";
 
 const HomePage = () => {
   const trendingMovies = useTrendingMovies();
   const trendingTv = useTrendingTv();
   const topRated = useTopRatedMovies();
+  const heroItem = trendingMovies.data?.[0];
+  const moviesYouMightLove = useMovieRecommendations(
+    heroItem?.id ? String(heroItem.id) : undefined,
+  );
+  const christmasSpecials = useQuery({
+    queryKey: ["home", "christmas-specials"],
+    queryFn: () => searchMovies("Christmas special"),
+    staleTime: 1000 * 60 * 60,
+  });
+  const christmasMovies = useQuery({
+    queryKey: ["home", "christmas-movies"],
+    queryFn: () => searchMovies("Christmas"),
+    staleTime: 1000 * 60 * 60,
+  });
   const upcoming = useUpcomingMovies();
   const nowPlaying = useNowPlayingMovies();
   const popular = usePopularMovies();
@@ -48,8 +73,35 @@ const HomePage = () => {
   const scifi = useMoviesByGenre(GENRES.scifi);
   const romance = useMoviesByGenre(GENRES.romance);
   const thriller = useMoviesByGenre(GENRES.thriller);
-
-  const heroItem = trendingMovies.data?.[0];
+  const myList = useMyList();
+  const tasteSeed = useMemo(() => {
+    for (const item of myList) {
+      const match = /^(movie|tv)[/:-](\d+)$/i.exec(item.id);
+      if (match) return { type: match[1].toLowerCase() as "movie" | "tv", id: match[2] };
+    }
+    return null;
+  }, [myList]);
+  const tasteRecommendations = useQuery({
+    queryKey: ["home", "taste-recommendations", tasteSeed?.type, tasteSeed?.id],
+    enabled: !!tasteSeed,
+    staleTime: 1000 * 60 * 30,
+    queryFn: async () => {
+      if (!tasteSeed) return { recommendations: [], similar: [] };
+      const fetchRecommendations = tasteSeed.type === "tv" ? tvRecommendations : movieRecommendations;
+      const fetchSimilar = tasteSeed.type === "tv" ? tvSimilar : movieSimilar;
+      const [recommendations, similar] = await Promise.all([
+        fetchRecommendations(tasteSeed.id),
+        fetchSimilar(tasteSeed.id),
+      ]);
+      return { recommendations, similar };
+    },
+  });
+  const madeForYouItems = tasteSeed
+    ? tasteRecommendations.data?.recommendations
+    : moviesYouMightLove.data;
+  const madeForYouLoading = tasteSeed
+    ? tasteRecommendations.isLoading
+    : moviesYouMightLove.isLoading;
 
   return (
     <AppLayout>
@@ -82,6 +134,46 @@ const HomePage = () => {
 
       <TmdbContinueRow />
 
+      <TmdbRow
+        title="Christmas Specials"
+        items={christmasSpecials.data}
+        isLoading={christmasSpecials.isLoading}
+        type="movie"
+        holiday
+      />
+
+      {/* Native ad after the Christmas specials row */}
+      <InlineAdRow count={4} />
+
+      <TmdbRow
+        title="Christmas Movies"
+        items={christmasMovies.data}
+        isLoading={christmasMovies.isLoading}
+        type="movie"
+        holiday
+      />
+      <TmdbRow
+        title="Made for You"
+        items={madeForYouItems}
+        isLoading={madeForYouLoading}
+        type={tasteSeed?.type || "movie"}
+      />
+      {tasteSeed && (
+        <TmdbRow
+          title="More Like What You Like"
+          items={tasteRecommendations.data?.similar}
+          isLoading={tasteRecommendations.isLoading}
+          type={tasteSeed.type}
+        />
+      )}
+      <TmdbRow title="CloudPie Specials" items={topRated.data} isLoading={topRated.isLoading} type="movie" ranked />
+      <TmdbRow
+        title="Coming Soon"
+        items={upcoming.data}
+        isLoading={upcoming.isLoading}
+        type="movie"
+      />
+
       <TmdbRow title="Popular Movies" items={popular.data} isLoading={popular.isLoading} type="movie" viewAll="/movies" />
       <TmdbRow title="Trending Movies" items={trendingMovies.data} isLoading={trendingMovies.isLoading} type="movie" viewAll="/movies" ranked />
 
@@ -91,8 +183,6 @@ const HomePage = () => {
       <TmdbRow title="Trending TV Shows" items={trendingTv.data} isLoading={trendingTv.isLoading} type="tv" viewAll="/tv" ranked />
       <StreamingBrandsRow />
       <TmdbRow title="Now Playing" items={nowPlaying.data} isLoading={nowPlaying.isLoading} type="movie" />
-      <TmdbRow title="Upcoming Releases" items={upcoming.data} isLoading={upcoming.isLoading} type="movie" />
-      <TmdbRow title="Top Rated Movies" items={topRated.data} isLoading={topRated.isLoading} type="movie" />
       <TmdbRow title="Popular TV Shows" items={popularTv.data} isLoading={popularTv.isLoading} type="tv" />
 
       {/* Ad #3 */}

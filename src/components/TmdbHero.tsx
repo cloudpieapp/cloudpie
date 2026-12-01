@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Play, Info, Star } from "lucide-react";
-import { TmdbItem, img } from "@/lib/tmdb";
+import { TmdbItem } from "@/lib/tmdb";
 import { useTrendingMovies } from "@/hooks/useTmdb";
+import MetadataBackdrop from "@/components/MetadataBackdrop";
 
 interface TmdbHeroProps {
   item?: TmdbItem;
@@ -34,24 +35,21 @@ const TmdbHero = ({ isLoading }: TmdbHeroProps) => {
   }
 
   const item = slides[index];
-  const backdrop = img(item.backdrop_path, "original") || img(item.poster_path, "original");
   const year = (item.release_date || item.first_air_date || "").slice(0, 4);
   const fadeImg = phase === "out" ? "opacity-0" : "opacity-100";
   const showButtons = phase === "buttons";
 
   return (
     <div className="relative w-[92%] mx-auto rounded-xl sm:w-full sm:rounded-none h-[30vh] sm:h-[44vh] md:h-[56vh] lg:h-[60vh] max-h-[600px] overflow-hidden border-b border-border/60">
-      <img
+      <div
         key={item.id}
-        src={backdrop}
-        alt={item.title}
-        width={1920}
-        height={1080}
-        fetchPriority="high"
-        decoding="async"
         style={{ transitionDuration: phase === "out" ? `${FADE_OUT}ms` : "1800ms" }}
-         className={`absolute inset-0 w-full h-full object-cover transition-opacity ease-out ${fadeImg}`}
-      />
+        className={`absolute inset-0 transition-opacity ease-out ${fadeImg}`}
+      >
+        <MetadataBackdrop
+          fallbackPath={item.backdrop_path || item.poster_path}
+        />
+      </div>
       <div className="absolute inset-0 bg-gradient-to-t from-background via-background/25 to-background/10" />
       <div className="absolute inset-0 bg-gradient-to-r from-background/95 via-background/30 to-transparent" />
 

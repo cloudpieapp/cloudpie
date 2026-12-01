@@ -1,11 +1,13 @@
 import NativeAd from "@/components/NativeAd";
 import { useParams, Link } from "react-router-dom";
 import { ArrowLeft, Play } from "lucide-react";
-import { useEffect, useLayoutEffect, useState } from "react";
-import MoviePlayer, { ServerId } from "@/components/MoviePlayer";
+import { useEffect, useLayoutEffect } from "react";
+import MoviePlayer from "@/components/MoviePlayer";
 import SEO from "@/components/SEO";
 import InlineAdRow from "@/components/InlineAdRow";
 import BannerAd468 from "@/components/BannerAd468";
+import ReleaseCountdown from "@/components/ReleaseCountdown";
+import { useUpcomingRelease } from "@/hooks/useUpcomingRelease";
 
 
 import TmdbRow from "@/components/TmdbRow";
@@ -31,18 +33,18 @@ const MovieWatchPage = () => {
   const topRated = useTopRatedMovies();
   const suggestions = (similar.data && similar.data.length > 0 ? similar.data : recommended.data) || [];
   const cast = (data?.credits?.cast || []).slice(0, 15);
-  const [server, setServer] = useState<ServerId>("moviebox");
+  const isUpcoming = useUpcomingRelease(data?.release_date);
 
   useLayoutEffect(() => { window.scrollTo(0, 0); }, []);
 
   useEffect(() => {
-    if (data) {
+    if (data && !isUpcoming) {
       recordContinue({
         id: data.id, type: "movie", title: data.title,
         poster_path: data.poster_path, backdrop_path: data.backdrop_path, progress: 5,
       });
     }
-  }, [data]);
+  }, [data, isUpcoming]);
 
   const year = (data?.release_date || "").slice(0, 4);
 
@@ -81,18 +83,26 @@ const MovieWatchPage = () => {
               <BannerAd468 />
             </div>
             <div className="w-full md:max-w-2xl md:mx-auto lg:max-w-[820px] lg:mx-0">
-              <MoviePlayer
-                tmdbId={tmdbId || ""}
-                type="movie"
-                serverId={server}
-                onServerChange={setServer}
-                title={data?.title}
-                year={year}
-                poster={data?.poster_path ? img(data.poster_path, "w500") : null}
-                backdrop={data?.backdrop_path ? img(data.backdrop_path, "w780") : null}
-                onNext={suggestions[0] ? () => { window.location.href = `/watch/movie/${suggestions[0].id}`; } : undefined}
-                nextItem={suggestions[0] ? { title: suggestions[0].title, poster: suggestions[0].poster_path ? img(suggestions[0].poster_path, "w200") : null, subtitle: (suggestions[0].release_date || "").slice(0,4) } : null}
-              />
+              {data && isUpcoming ? (
+                <div className="grid aspect-video place-items-center bg-black p-4">
+                  <ReleaseCountdown
+                    releaseDate={data.release_date}
+                    posterPath={data.poster_path}
+                    title={data.title}
+                  />
+                </div>
+              ) : (
+                <MoviePlayer
+                  tmdbId={tmdbId || ""}
+                  type="movie"
+                  title={data?.title}
+                  year={year}
+                  poster={data?.poster_path ? img(data.poster_path, "w500") : null}
+                  backdrop={data?.backdrop_path ? img(data.backdrop_path, "w780") : null}
+                  onNext={suggestions[0] ? () => { window.location.href = `/watch/movie/${suggestions[0].id}`; } : undefined}
+                  nextItem={suggestions[0] ? { title: suggestions[0].title, poster: suggestions[0].poster_path ? img(suggestions[0].poster_path, "w200") : null, subtitle: (suggestions[0].release_date || "").slice(0,4) } : null}
+                />
+              )}
             </div>
 
 
@@ -103,10 +113,6 @@ const MovieWatchPage = () => {
                   <p className="text-[10.5px] text-white/55 mt-0.5">
                     {year}{data.runtime ? ` · ${data.runtime} min` : ""}
                   </p>
-                </div>
-
-                <div className="mt-3 -mx-4 lg:mx-0">
-                  <InlineAdRow count={4} />
                 </div>
 
                 {/* Mobile/tablet: horizontal suggestions. Desktop shows list in sidebar. */}

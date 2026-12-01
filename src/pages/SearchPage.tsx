@@ -40,6 +40,27 @@ const isAnime = (item: TmdbItem) =>
 const isAnimation = (item: TmdbItem) =>
   item.genre_ids?.includes(GENRES.animation) && !isAnime(item);
 
+const normalizeSearchText = (value: string) =>
+  value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+const titleMatchScore = (item: TmdbItem, query: string) => {
+  const title = normalizeSearchText(item.title);
+  const normalizedQuery = normalizeSearchText(query);
+  if (!title || !normalizedQuery) return 0;
+  if (title === normalizedQuery) return 100;
+  if (title.startsWith(normalizedQuery)) return 80;
+  if (title.includes(normalizedQuery)) return 70;
+
+  const terms = normalizedQuery.split(/\s+/);
+  const matchedTerms = terms.filter((term) => title.includes(term)).length;
+  return (matchedTerms / terms.length) * 60;
+};
+
 const SponsoredLabel = () => (
   <p className="text-[9px] uppercase tracking-[0.18em] text-white/45 font-semibold mb-1.5">
     Sponsored · Featured placements
@@ -257,7 +278,10 @@ const SearchPage = () => {
           return { ...t, _type: "tv" as const, _bucket: bucket };
         }),
       ];
-      return decorated.sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0));
+      return decorated.sort((a, b) => {
+        const relevance = titleMatchScore(b, searchQuery) - titleMatchScore(a, searchQuery);
+        return relevance || (b.vote_average || 0) - (a.vote_average || 0);
+      });
     },
     staleTime: 1000 * 60 * 10,
   });
@@ -322,6 +346,7 @@ const SearchPage = () => {
   }, []);
 
   const showExplore = !searchQuery;
+  const isTyping = query.trim().length > 1 && query.trim() !== searchQuery.trim();
   const headerTitle = provider ? `${provider.label} picks` : "Trending now";
 
   return (
@@ -390,7 +415,39 @@ const SearchPage = () => {
           )}
         </div>
 
-        {showExplore ? (
+        {isTyping ? (
+          <section aria-label="Search suggestions" className="pb-6">
+            <h2 className="mb-3 text-sm font-semibold text-foreground">
+              Suggestions as you type
+            </h2>
+            {liveSuggest.length ? (
+              <div className="space-y-2">
+                {liveSuggest.map((item) => (
+                  <ResultRow
+                    key={`typing-${item.media_type}-${item.id}`}
+                    item={{
+                      ...item,
+                      _type: item.media_type === "tv" ? "tv" : "movie",
+                      _bucket: "all",
+                    }}
+                    onClick={() => pickSuggestion(item)}
+                  />
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Looking for close matches…
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => handleSearch(query)}
+              className="mt-4 rounded-xl border border-border/60 px-4 py-2 text-xs font-semibold text-primary hover:bg-primary/5"
+            >
+              See all results for “{query.trim()}”
+            </button>
+          </section>
+        ) : showExplore ? (
           <>
             <div className="flex items-center gap-1.5 mb-3">
               <Flame className="w-4 h-4 fill-primary text-primary" />

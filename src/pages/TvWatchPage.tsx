@@ -2,7 +2,7 @@ import NativeAd from "@/components/NativeAd";
 import { useParams, Link } from "react-router-dom";
 import { ArrowLeft, Check, ChevronDown } from "lucide-react";
 import { useEffect, useLayoutEffect, useState, useRef } from "react";
-import MoviePlayer, { ServerId } from "@/components/MoviePlayer";
+import MoviePlayer from "@/components/MoviePlayer";
 import SEO from "@/components/SEO";
 import InlineAdRow from "@/components/InlineAdRow";
 import BannerAd468 from "@/components/BannerAd468";
@@ -19,7 +19,6 @@ const TvWatchPage = () => {
   const seasonNum = Number(season || 1);
   const episodeNum = Number(episode || 1);
   const [activeSeason, setActiveSeason] = useState<number>(seasonNum);
-  const [server, setServer] = useState<ServerId>("moviebox");
   useEffect(() => setActiveSeason(seasonNum), [seasonNum]);
   const seasonQuery = useTvSeason(tmdbId, activeSeason);
   const seasons = (data?.seasons || []).filter((s: any) => s.season_number > 0);
@@ -92,8 +91,6 @@ const TvWatchPage = () => {
                     type="tv"
                     season={seasonNum}
                     episode={episodeNum}
-                    serverId={server}
-                    onServerChange={setServer}
                     title={data?.name}
                     year={(data?.first_air_date || "").slice(0, 4)}
                     poster={data?.poster_path ? img(data.poster_path, "w500") : null}
@@ -133,10 +130,6 @@ const TvWatchPage = () => {
                   )}
                 </div>
 
-                <div className="mt-3 -mx-4 lg:mx-0">
-                  <InlineAdRow count={4} />
-                </div>
-
                 {/* Mobile/tablet: horizontal episode strip. Desktop uses sidebar list. */}
                 <section className="mt-4 lg:hidden">
                   <h3 className="text-[12px] font-semibold text-white mb-2">Episodes</h3>
@@ -167,6 +160,12 @@ const TvWatchPage = () => {
                         })}
                   </div>
                 </section>
+
+                {seasons.length > 0 && (
+                  <div className="mt-3 lg:hidden">
+                    <BannerAd468 width={486} height={60} />
+                  </div>
+                )}
 
                 {data.overview && (
                   <section className="mt-4">

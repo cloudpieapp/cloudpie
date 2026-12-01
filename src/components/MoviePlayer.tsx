@@ -11,16 +11,6 @@ import { supabase } from "@/integrations/supabase/client";
 const SERVER_PREF_KEY = "bb:player:server:v2";
 const EMBED_THEME = "9b5cff";
 
-type ServerKey =
-  | "vidbolt"
-  | "cinesrc"
-  | "vidcore"
-  | "vidnest"
-  | "vidlink"
-  | "vidsrcme"
-  | "vidgod"
-  | "filmu";
-
 interface Server {
   id: string;
   label: string;
@@ -30,9 +20,9 @@ interface Server {
 const SERVERS: Server[] = [
   { id: "cinesrc", label: "CineSrc", base: "https://cinesrc.st/embed" },
   { id: "nova", label: "Nova", base: "https://moviesapi.to" },
+  { id: "dumpo", label: "Dumbo", base: "https://dulo.mov/watch" },
+  { id: "smashystreams", label: "Smashy", base: "https://embed.smashystream.com" },
   { id: "vale", label: "Vale", base: "https://vidzen.fun" },
-  { id: "dumpo", label: "Dumpo", base: "https://dulo.mov/watch" },
-  { id: "smashystreams", label: "SmashyStreams", base: "https://embed.smashystream.com" },
   { id: "vidbolt", label: "VidBolt", base: "https://vidbolt.xyz" },
   { id: "vidcore", label: "Crimson", base: "https://vidcore.io" },
   { id: "vidnest", label: "Helix", base: "https://vidnest.fun" },
@@ -44,11 +34,17 @@ const SERVERS: Server[] = [
 /** Servers that offer the optional redirect-blocking sandbox. Shown first. */
 export const PROTECTED_IDS = ["cinesrc", "nova", "vale", "dumpo", "smashystreams"];
 const PROTECTION_PREF_KEY = "bb:player:protection";
+const SERVER_PRIORITY = ["cinesrc", "nova", "dumpo", "smashystreams", "vale"];
 
-const sortProtectedFirst = (list: Server[]) =>
-  [...list].sort(
-    (a, b) => Number(PROTECTED_IDS.includes(b.id)) - Number(PROTECTED_IDS.includes(a.id)),
-  );
+const sortServers = (list: Server[]) =>
+  [...list].sort((a, b) => {
+    const aPriority = SERVER_PRIORITY.indexOf(a.id);
+    const bPriority = SERVER_PRIORITY.indexOf(b.id);
+    if (aPriority < 0 && bPriority < 0) return 0;
+    if (aPriority < 0) return 1;
+    if (bPriority < 0) return -1;
+    return aPriority - bPriority;
+  });
 
 const embedUrlFor = (base: string, type: "movie" | "tv", tmdbId: string, season: number, episode: number) =>
   base.includes("dulo.mov")
@@ -64,17 +60,11 @@ const embedUrlFor = (base: string, type: "movie" | "tv", tmdbId: string, season:
     : `${base}/movie/${tmdbId}?theme=${EMBED_THEME}`;
 
 
-// Kept as a legacy type so existing pages that pass `serverId`/`onServerChange`
-// still typecheck.
-export type ServerId = string;
-
 interface Props {
   tmdbId: string;
   type?: "movie" | "tv";
   season?: number;
   episode?: number;
-  serverId?: ServerId;
-  onServerChange?: (id: ServerId) => void;
   title?: string;
   year?: string;
   poster?: string | null;
@@ -97,6 +87,9 @@ const MoviePlayer = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const online = useOnlineStatus();
   const [servers, setServers] = useState<Server[]>(SERVERS);
+  const [serverVersion, setServerVersion] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     supabase
       .from("player_servers")
@@ -104,8 +97,13 @@ const MoviePlayer = ({
       .eq("enabled", true)
       .order("sort")
       .then(({ data }) => {
-        if (data && data.length)
-          setServers(sortProtectedFirst((data as Server[]).filter((s) => s.base)));
+        const configured = (data as Server[] | null)?.filter(
+          (s) =>
+            s.base &&
+            s.id.toLowerCase() !== "bingbloom" &&
+            (s.label || "").toLowerCase() !== "bingbloom",
+        );
+        if (configured?.length) setServers(sortServers(configured));
       });
   }, []);
   const [server, setServer] = useState<string>(() => {
@@ -120,6 +118,8 @@ const MoviePlayer = ({
 
   const active = servers.find((s) => s.id === server) || servers[0];
   const embedUrl = embedUrlFor(active.base, type, tmdbId, season, episode);
+  const activeServerIndex = servers.findIndex((s) => s.id === active.id);
+  const nextServer = servers[(activeServerIndex + 1) % servers.length];
   const isProtected = PROTECTED_IDS.includes(active.id);
   const [protection, setProtection] = useState<boolean>(() => {
     try {
@@ -139,15 +139,28 @@ const MoviePlayer = ({
     });
   };
   const sandboxOn = isProtected && protection;
+  const iframeKey = `${embedUrl}-${serverVersion}-${sandboxOn ? "s" : "n"}`;
 
   const pickServer = (id: string) => {
     setServer(id);
+    setServerVersion((version) => version + 1);
     try {
       localStorage.setItem(SERVER_PREF_KEY, id);
     } catch {
       /* ignore */
     }
   };
+
+  useEffect(() => {
+    setLoaded(false);
+    setFailed(false);
+  }, [iframeKey]);
+
+  useEffect(() => {
+    if (!online || loaded || failed) return;
+    const timeout = window.setTimeout(() => setFailed(true), 12_000);
+    return () => window.clearTimeout(timeout);
+  }, [iframeKey, online, loaded, failed]);
 
   // ---- Fullscreen ----------------------------------------------------------
   const [isFull, setIsFull] = useState(false);
@@ -263,7 +276,7 @@ const MoviePlayer = ({
         className="relative w-full aspect-video overflow-hidden bb-player-shell bg-black"
       >
         <iframe
-          key={`${embedUrl}-${sandboxOn ? "s" : "n"}`}
+          key={iframeKey}
           src={embedUrl}
           title={title ? `Watch ${title}` : "CloudPie player"}
           className="absolute inset-0 w-full h-full border-0 bg-black"
@@ -273,7 +286,76 @@ const MoviePlayer = ({
           {...(sandboxOn || active.base.includes("dulo.mov")
             ? { sandbox: "allow-scripts allow-same-origin allow-forms allow-presentation allow-storage-access-by-user-activation" }
             : {})}
+          onLoad={() => {
+            setLoaded(true);
+            setFailed(false);
+          }}
+          onError={() => setFailed(true)}
         />
+        {failed && (
+          <div role="alert" className="absolute inset-0 z-10 grid place-items-center overflow-y-auto bg-slate-950/80 p-3 backdrop-blur-md sm:p-6">
+            <section className="w-full max-w-lg rounded-[26px] border border-blue-400/20 bg-slate-950/90 p-4 text-center shadow-2xl shadow-blue-950/40 sm:p-6">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-blue-300">
+                Playback help
+              </p>
+              <h2 className="mt-2 text-base font-bold text-white sm:text-lg">
+                {title ? `${title} isn't playing` : "This video isn't playing"}
+              </h2>
+              <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-slate-300">
+                Wait a little longer, or switch to another server and try again.
+              </p>
+
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => pickServer(nextServer.id)}
+                  className="rounded-2xl border border-blue-300/30 bg-blue-500 px-3 py-3 text-left text-white shadow-lg shadow-blue-950/30 transition hover:bg-blue-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-200"
+                >
+                  <span className="block text-[9px] font-semibold uppercase tracking-wider text-blue-100">
+                    Recommended
+                  </span>
+                  <span className="mt-0.5 block text-xs font-bold">
+                    Try {nextServer.label}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFailed(false)}
+                  className="rounded-2xl border border-white/10 bg-white/[0.06] px-3 py-3 text-left text-white transition hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-300"
+                >
+                  <span className="block text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+                    Continue
+                  </span>
+                  <span className="mt-0.5 block text-xs font-bold">Keep waiting</span>
+                </button>
+              </div>
+
+              <div className="mt-4 grid max-h-28 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">
+                {servers.map((candidate) => (
+                  <button
+                    key={candidate.id}
+                    type="button"
+                    aria-pressed={candidate.id === active.id}
+                    onClick={() => pickServer(candidate.id)}
+                    className={`rounded-xl border px-3 py-2 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-300 ${
+                      candidate.id === active.id
+                        ? "border-blue-400/50 bg-blue-500/15 text-white"
+                        : "border-white/10 bg-white/[0.04] text-slate-200 hover:border-blue-300/30 hover:bg-blue-500/10"
+                    }`}
+                  >
+                    <span className="block truncate text-[11px] font-semibold">
+                      {candidate.label}
+                    </span>
+                    <span className="mt-0.5 block text-[9px] text-slate-400">
+                      {candidate.id === active.id ? "Current server" : "Switch server"}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          </div>
+        )}
       </div>
 
       {/* Toolbar: server switcher + quick actions */}
@@ -297,6 +379,13 @@ const MoviePlayer = ({
           </select>
           <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-foreground/70" />
         </div>
+        <button
+          type="button"
+          onClick={() => setFailed(true)}
+          className="h-8 shrink-0 whitespace-nowrap rounded-full border border-blue-400/30 bg-blue-500/10 px-3 text-[11px] font-semibold text-blue-300 transition hover:bg-blue-500/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
+        >
+          Not playing?
+        </button>
         {isProtected && (
           <button
             type="button"

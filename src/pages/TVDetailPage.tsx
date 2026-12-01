@@ -8,6 +8,7 @@ import DownloadButton from "@/components/DownloadButton";
 import { useTvDetail, useTvSeason, useTvSimilar, useTvRecommendations, useTrendingTv, usePopularTv, useTopRatedTv } from "@/hooks/useTmdb";
 import { img } from "@/lib/tmdb";
 import InlineAdRow from "@/components/InlineAdRow";
+import MetadataBackdrop from "@/components/MetadataBackdrop";
 
 const TVDetailPage = () => {
   const { id } = useParams<{ id: string }>();
@@ -20,7 +21,6 @@ const TVDetailPage = () => {
   const trending = useTrendingTv();
   const popular = usePopularTv();
   const topRated = useTopRatedTv();
-  const [trailerKey, setTrailerKey] = useState<string | null>(null);
   const [currentEp, setCurrentEp] = useState<number>(1);
 
   if (isLoading || !data) {
@@ -60,9 +60,6 @@ const TVDetailPage = () => {
   const poster = img(data.poster_path, "w500");
   const cast = (data.credits?.cast || []).slice(0, 15);
   const recs = data.recommendations?.results || [];
-  const trailer = (data.videos?.results || []).find((v: any) => v.type === "Trailer" && v.site === "YouTube") ||
-    (data.videos?.results || []).find((v: any) => v.site === "YouTube");
-
   return (
     <AppLayout>
       <SEO
@@ -88,7 +85,9 @@ const TVDetailPage = () => {
       />
       <div className="relative">
         <div className="relative w-full h-[55vh] md:h-[70vh]">
-          {backdrop && <img src={backdrop} alt={data.name} className="absolute inset-0 w-full h-full object-cover" />}
+          <MetadataBackdrop
+            fallbackPath={data.backdrop_path || data.poster_path}
+          />
           <div className="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-transparent" />
           <div className="absolute inset-0 bg-gradient-to-r from-background/85 via-transparent to-background/40" />
           <Link to="/home" className="absolute top-4 left-4 z-30 p-2 bg-black/50 rounded-full hover:bg-black/80 transition-colors backdrop-blur-md">

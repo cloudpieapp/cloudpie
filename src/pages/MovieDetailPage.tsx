@@ -6,13 +6,15 @@ import { toggleMyList, isInMyList } from "@/hooks/useMyList";
 import AppLayout from "@/components/AppLayout";
 import SEO from "@/components/SEO";
 import TmdbRow from "@/components/TmdbRow";
-import TrailerModal from "@/components/TrailerModal";
 import { useMovieDetail, useMovieSimilar, useMovieRecommendations, useTrendingMovies, usePopularMovies, useTopRatedMovies } from "@/hooks/useTmdb";
 import { img } from "@/lib/tmdb";
 import DownloadButton from "@/components/DownloadButton";
 import InlineAdRow from "@/components/InlineAdRow";
 import BannerAd468 from "@/components/BannerAd468";
 import { movieSchema } from "@/lib/seoSchemas";
+import MetadataBackdrop from "@/components/MetadataBackdrop";
+import ReleaseCountdown from "@/components/ReleaseCountdown";
+import { useUpcomingRelease } from "@/hooks/useUpcomingRelease";
 
 const MovieDetailPage = () => {
   const { id } = useParams<{ id: string }>();
@@ -22,8 +24,8 @@ const MovieDetailPage = () => {
   const trending = useTrendingMovies();
   const popular = usePopularMovies();
   const topRated = useTopRatedMovies();
-  const [trailerKey, setTrailerKey] = useState<string | null>(null);
   const [inList, setInList] = useState(false);
+  const isUpcoming = useUpcomingRelease(data?.release_date);
 
   useEffect(() => {
     if (id) setInList(isInMyList(`movie/${id}`));
@@ -71,8 +73,6 @@ const MovieDetailPage = () => {
   const poster = img(data.poster_path, "w500");
   const cast = (data.credits?.cast || []).slice(0, 15);
   const recs = data.recommendations?.results || [];
-  const trailer = (data.videos?.results || []).find((v: any) => v.type === "Trailer" && v.site === "YouTube") ||
-    (data.videos?.results || []).find((v: any) => v.site === "YouTube");
   const runtime = data.runtime ? `${Math.floor(data.runtime / 60)}h ${data.runtime % 60}m` : null;
   const year = (data.release_date || "").slice(0, 4);
   const director = (data.credits?.crew || []).find((c: any) => c.job === "Director")?.name;
@@ -82,7 +82,7 @@ const MovieDetailPage = () => {
     <AppLayout>
       <SEO
         title={`${data.title}${year ? ` (${year})` : ""} | Watch Free on CloudPie`}
-        description={(data.overview || `Watch ${data.title} streaming free on CloudPie. Cast, reviews, trailers and more.`).slice(0, 160)}
+        description={(data.overview || `Watch ${data.title} streaming free on CloudPie. Cast, reviews and more.`).slice(0, 160)}
         type="video.movie"
         image={img(data.backdrop_path, "w780") || undefined}
         jsonLd={movieSchema({
@@ -101,7 +101,9 @@ const MovieDetailPage = () => {
           <BannerAd468 />
         </div>
         <div className="relative w-full h-[55vh] md:h-[70vh]">
-          {backdrop && <img src={backdrop} alt={data.title} className="absolute inset-0 w-full h-full object-cover" />}
+          <MetadataBackdrop
+            fallbackPath={data.backdrop_path || data.poster_path}
+          />
           <div className="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-transparent" />
           <div className="absolute inset-0 bg-gradient-to-r from-background/85 via-transparent to-background/40" />
           <Link to="/home" className="absolute top-4 left-4 z-30 p-2 bg-black/50 rounded-full hover:bg-black/80 transition-colors backdrop-blur-md">
@@ -138,17 +140,32 @@ const MovieDetailPage = () => {
                 ))}
               </div>
               <p className="text-xs md:text-sm text-foreground/80 leading-relaxed mb-5 max-w-3xl">{data.overview}</p>
+              {isUpcoming && (
+                <div className="mb-5 max-w-md">
+                  <ReleaseCountdown
+                    releaseDate={data.release_date}
+                    posterPath={data.poster_path}
+                    title={data.title}
+                  />
+                </div>
+              )}
               <div className="mb-5 -mx-[5%] md:mx-0">
                 <InlineAdRow count={4} />
               </div>
               <div className="flex flex-wrap gap-3">
-                <Link
-                  to={`/watch/movie/${data.id}`}
-                  className="flex items-center gap-2 font-bold px-7 py-3 rounded-lg text-sm transition-transform hover:scale-105 shadow-xl"
-                  style={{ background: "#7517FF", color: "#fff" }}
-                >
-                  <Play className="w-4 h-4 fill-current" /> Watch Now
-                </Link>
+                {isUpcoming ? (
+                  <span className="flex items-center gap-2 rounded-lg bg-secondary px-7 py-3 text-sm font-bold text-muted-foreground">
+                    <Calendar className="h-4 w-4" /> Coming Soon
+                  </span>
+                ) : (
+                  <Link
+                    to={`/watch/movie/${data.id}`}
+                    className="flex items-center gap-2 font-bold px-7 py-3 rounded-lg text-sm transition-transform hover:scale-105 shadow-xl"
+                    style={{ background: "#7517FF", color: "#fff" }}
+                  >
+                    <Play className="w-4 h-4 fill-current" /> Watch Now
+                  </Link>
+                )}
                 <button
                   onClick={() => {
                     const added = toggleMyList({
@@ -223,7 +240,6 @@ const MovieDetailPage = () => {
         </div>
       </div>
 
-      <TrailerModal videoKey={trailerKey} onClose={() => setTrailerKey(null)} />
     </AppLayout>
   );
 };

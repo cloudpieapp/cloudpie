@@ -31,7 +31,7 @@ const ProfilePage = () => {
   const handleSignOut = async () => {
     await signOutUser();
     toast.success("Signed out.");
-    navigate("/signin");
+    navigate("/home");
   };
 
   const stats = [
@@ -73,15 +73,7 @@ const ProfilePage = () => {
               ) : (
                 <>
                   <h1 className="text-xl font-bold text-foreground">Guest User</h1>
-                  <p className="text-xs text-muted-foreground mb-2">Create a free account</p>
-                  <div className="flex gap-2">
-                    <Link to="/register" className="inline-flex gradient-bb text-primary-foreground text-xs font-medium px-4 py-2 rounded-xl">
-                      Sign Up Free
-                    </Link>
-                    <Link to="/signin" className="inline-flex border border-border text-foreground text-xs font-medium px-4 py-2 rounded-xl">
-                      Sign In
-                    </Link>
-                  </div>
+                  <p className="text-xs text-muted-foreground">Your watchlist and activity are saved on this device.</p>
                 </>
               )}
 

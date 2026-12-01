@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, TreePine } from "lucide-react";
 import { Link } from "react-router-dom";
 import { TmdbItem } from "@/lib/tmdb";
 import TmdbCard from "./TmdbCard";
@@ -10,15 +10,26 @@ interface TmdbRowProps {
   type?: "movie" | "tv";
   viewAll?: string;
   ranked?: boolean;
+  holiday?: boolean;
 }
 
-const TmdbRow = ({ title, items, isLoading, type, viewAll, ranked }: TmdbRowProps) => {
+const TmdbRow = ({ title, items, isLoading, type, viewAll, ranked, holiday }: TmdbRowProps) => {
   if (!isLoading && (!items || items.length === 0)) return null;
 
   return (
     <section className="mb-7 md:mb-11">
       <div className="flex items-end justify-between px-[4%] mb-3 md:mb-4">
-        <h2 className="font-display text-[22px] md:text-[30px] leading-none text-foreground">{title}</h2>
+        <div className="flex items-center gap-2">
+          {holiday && <TreePine aria-hidden="true" className="h-5 w-5 text-emerald-400" />}
+          <h2 className={`font-display text-[22px] md:text-[30px] leading-none ${holiday ? "text-amber-100" : "text-foreground"}`}>
+            {title}
+          </h2>
+          {holiday && (
+            <span className="rounded-full border border-red-300/25 bg-red-500/10 px-2 py-0.5 text-[8px] font-semibold uppercase tracking-wider text-amber-200">
+              Holiday picks
+            </span>
+          )}
+        </div>
         {viewAll && (
           <Link to={viewAll} className="flex items-center gap-1 text-[10px] md:text-xs uppercase tracking-[0.12em] text-muted-foreground font-medium hover:text-primary">
             View all <ChevronRight className="w-3 h-3" />

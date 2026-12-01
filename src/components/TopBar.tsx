@@ -67,11 +67,14 @@ const TopBar = () => {
 
           {/* Logo */}
           <Link to="/home" className="flex items-center gap-1.5 md:gap-2 flex-shrink-0">
-            <img
-              src="/logo-compact.png"
-              alt="CloudPie"
-              className="h-7 w-7 md:h-8 md:w-8 opacity-90"
-            />
+            <span className="relative inline-flex">
+              <img
+                src="/logo-compact.png"
+                alt="CloudPie"
+                className="h-7 w-7 md:h-8 md:w-8 opacity-90"
+              />
+              <span aria-hidden="true" className="christmas-santa-hat" />
+            </span>
             <span className="hidden sm:inline font-display text-2xl text-foreground">CloudPie</span>
           </Link>
 
