@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { WifiOff, CloudDownload, Share2, Check, Plus, Download, ChevronDown, Maximize, Minimize } from "lucide-react";
+import { WifiOff, CloudDownload, Share2, Check, Plus, Download, ChevronDown, Maximize, Minimize, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
@@ -16,6 +16,8 @@ import { trackMediaView } from "@/lib/analytics";
 import { supabase } from "@/integrations/supabase/client";
 
 const SERVER_PREF_KEY = "bb:player:server:v2";
+const CUSTOM_SERVER_KEY = "bb:player:custom-domain";
+const CONFIGURE_CUSTOM_SERVER = "__configure_custom_server__";
 const EMBED_THEME = "9b5cff";
 
 interface Server {
@@ -38,7 +40,7 @@ const SERVERS: Server[] = [
   { id: "filmu", label: "Lumen", base: "https://embed.filmu.in" },
 ];
 
-/** Servers that offer the optional redirect-blocking sandbox. Shown first. */
+/** Providers known to support the ad-protection sandbox. Shown first and marked with a shield. */
 export const PROTECTED_IDS = ["cinesrc", "nova", "vale", "dumpo", "smashystreams"];
 const PROTECTION_PREF_KEY = "bb:player:protection";
 const SERVER_PRIORITY = ["cinesrc", "nova", "dumpo", "smashystreams", "vale"];
@@ -65,6 +67,23 @@ const embedUrlFor = (base: string, type: "movie" | "tv", tmdbId: string, season:
     : type === "tv"
     ? `${base}/tv/${tmdbId}/${season}/${episode}?theme=${EMBED_THEME}`
     : `${base}/movie/${tmdbId}?theme=${EMBED_THEME}`;
+
+const normalizeCustomDomain = (value: string) => {
+  const trimmed = value.trim();
+  const url = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+  if (
+    !["http:", "https:"].includes(url.protocol) ||
+    !url.hostname ||
+    url.username ||
+    url.password ||
+    url.pathname !== "/" ||
+    url.search ||
+    url.hash
+  ) {
+    throw new Error("Enter a domain only, such as example.com.");
+  }
+  return url.origin;
+};
 
 
 interface Props {
@@ -97,6 +116,16 @@ const MoviePlayer = ({
   const [serverVersion, setServerVersion] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [customDomain, setCustomDomain] = useState(() => {
+    try {
+      return localStorage.getItem(CUSTOM_SERVER_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [customDomainInput, setCustomDomainInput] = useState(customDomain);
+  const [customServerOpen, setCustomServerOpen] = useState(false);
+  const [customDomainError, setCustomDomainError] = useState("");
   useEffect(() => {
     supabase
       .from("player_servers")
@@ -123,10 +152,18 @@ const MoviePlayer = ({
     return "cinesrc";
   });
 
-  const active = servers.find((s) => s.id === server) || servers[0];
-  const embedUrl = embedUrlFor(active.base, type, tmdbId, season, episode);
-  const activeServerIndex = servers.findIndex((s) => s.id === active.id);
-  const nextServer = servers[(activeServerIndex + 1) % servers.length];
+  const availableServers = customDomain
+    ? [...servers.filter((candidate) => candidate.id !== "custom"), { id: "custom", label: "Custom", base: customDomain }]
+    : servers.filter((candidate) => candidate.id !== "custom");
+  const active = availableServers.find((s) => s.id === server) || availableServers[0];
+  const embedUrl =
+    active.id === "custom"
+      ? type === "tv"
+        ? `${active.base}/tv/${tmdbId}/${season}/${episode}?theme=${EMBED_THEME}`
+        : `${active.base}/movie/${tmdbId}?theme=${EMBED_THEME}`
+      : embedUrlFor(active.base, type, tmdbId, season, episode);
+  const activeServerIndex = availableServers.findIndex((s) => s.id === active.id);
+  const nextServer = availableServers[(activeServerIndex + 1) % availableServers.length];
   const isProtected = PROTECTED_IDS.includes(active.id);
   const [protection, setProtection] = useState<boolean>(() => {
     try {
@@ -145,7 +182,7 @@ const MoviePlayer = ({
       return !p;
     });
   };
-  const sandboxOn = isProtected && protection;
+  const sandboxOn = protection;
   const iframeKey = `${embedUrl}-${serverVersion}-${sandboxOn ? "s" : "n"}`;
 
   const pickServer = (id: string) => {
@@ -155,6 +192,35 @@ const MoviePlayer = ({
       localStorage.setItem(SERVER_PREF_KEY, id);
     } catch {
       /* ignore */
+    }
+  };
+
+  const handleServerChange = (id: string) => {
+    if (id === CONFIGURE_CUSTOM_SERVER) {
+      setCustomDomainInput(customDomain);
+      setCustomDomainError("");
+      setCustomServerOpen(true);
+      return;
+    }
+    pickServer(id);
+  };
+
+  const saveCustomServer = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setCustomDomainError("");
+    try {
+      const domain = normalizeCustomDomain(customDomainInput);
+      try {
+        localStorage.setItem(CUSTOM_SERVER_KEY, domain);
+      } catch {
+        setCustomDomainError("Couldn't save this domain on your device. Check browser storage and try again.");
+        return;
+      }
+      setCustomDomain(domain);
+      setCustomServerOpen(false);
+      pickServer("custom");
+    } catch {
+      setCustomDomainError("Enter a domain only, such as example.com.");
     }
   };
 
@@ -345,7 +411,7 @@ const MoviePlayer = ({
           </div>
 
           <div className="grid max-h-28 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">
-            {servers.map((candidate) => (
+            {availableServers.map((candidate) => (
               <button
                 key={candidate.id}
                 type="button"
@@ -357,11 +423,18 @@ const MoviePlayer = ({
                     : "border-white/10 bg-white/[0.04] text-slate-200 hover:border-blue-300/30 hover:bg-blue-500/10"
                 }`}
               >
-                <span className="block truncate text-[11px] font-semibold">
+                <span className="flex items-center gap-1 truncate text-[11px] font-semibold">
+                  {PROTECTED_IDS.includes(candidate.id) && (
+                    <ShieldCheck aria-label="Ad protection supported" className="h-3 w-3 shrink-0 text-emerald-300" />
+                  )}
                   {candidate.label}
                 </span>
                 <span className="mt-0.5 block text-[9px] text-slate-400">
-                  {candidate.id === active.id ? "Current server" : "Switch server"}
+                  {PROTECTED_IDS.includes(candidate.id)
+                    ? "Ad protection supported"
+                    : candidate.id === active.id
+                      ? "Current server"
+                      : "Switch server"}
                 </span>
               </button>
             ))}
@@ -378,18 +451,31 @@ const MoviePlayer = ({
           <select
             id="bb-server-select"
             value={active?.id}
-            onChange={(e) => pickServer(e.target.value)}
+            onChange={(e) => handleServerChange(e.target.value)}
             className="h-8 w-[84px] max-w-[84px] appearance-none rounded-md border border-border/60 bg-foreground/5 pl-1.5 pr-5 text-[10px] font-semibold text-foreground sm:h-9 sm:w-auto sm:max-w-none sm:pl-3 sm:pr-8 sm:text-[12px]"
           >
-            {servers.map((s) => (
+            {availableServers.map((s) => (
               <option key={s.id} value={s.id} className="bg-background text-foreground">
                 {s.label}
-                {PROTECTED_IDS.includes(s.id) ? " (Protected)" : ""}
+                {PROTECTED_IDS.includes(s.id) ? " (Shield supported)" : ""}
               </option>
             ))}
+            <option value={CONFIGURE_CUSTOM_SERVER} className="bg-background text-foreground">
+              {customDomain ? "Edit custom domain…" : "Add custom domain…"}
+            </option>
           </select>
           <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 h-3 w-3 -translate-y-1/2 text-foreground/70 sm:right-2 sm:h-3.5 sm:w-3.5" />
         </div>
+        {isProtected && (
+          <span
+            role="img"
+            aria-label={`${active.label} supports ad protection`}
+            title={`${active.label} supports ad protection`}
+            className="shrink-0 text-emerald-400"
+          >
+            <ShieldCheck className="h-4 w-4" />
+          </span>
+        )}
         <button
           type="button"
           onClick={() => setFailed(true)}
@@ -397,22 +483,51 @@ const MoviePlayer = ({
         >
           Not playing?
         </button>
-        {isProtected && (
-          <button
-            type="button"
-            onClick={toggleProtection}
-            aria-pressed={protection}
-            className={`h-8 shrink-0 whitespace-nowrap rounded-full px-2 sm:px-3 text-[10px] font-semibold transition sm:text-[11px] ${
-              protection
-                ? "bg-primary text-primary-foreground"
-                : "bg-primary/15 text-primary ring-1 ring-primary/50 animate-pulse shadow-[0_0_14px_hsl(var(--primary)/0.7)]"
-            }`}
-          >
-            {protection ? "Ads off ✓" : "Turn off ads"}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={toggleProtection}
+          aria-pressed={protection}
+          title="Applies iframe restrictions that may reduce pop-ups; playback can be affected and ads may still appear."
+          className={`h-8 shrink-0 whitespace-nowrap rounded-full px-2 sm:px-3 text-[10px] font-semibold transition sm:text-[11px] ${
+            protection
+              ? "bg-primary text-primary-foreground"
+              : "bg-primary/15 text-primary ring-1 ring-primary/50"
+          }`}
+        >
+          {protection ? "Ads off ✓" : "Turn off ads"}
+        </button>
 
-        <div className="ml-auto flex w-full shrink-0 items-center justify-end gap-1 sm:w-auto sm:gap-1.5">
+        <div className="ml-auto shrink-0 sm:hidden">
+          <PlayerIconButton
+            label={isFull ? "Exit full screen" : "Full screen"}
+            onClick={toggleFullscreen}
+          >
+            {isFull ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+          </PlayerIconButton>
+        </div>
+
+        <div
+          role="group"
+          aria-label="Mobile player actions"
+          className="flex w-full shrink-0 items-center justify-between gap-1 sm:hidden"
+        >
+          <PlayerIconButton label="Download" short="Download" mobileText onClick={() => setDownloadOpen(true)}>
+            <Download className="h-4 w-4" />
+          </PlayerIconButton>
+          <PlayerIconButton
+            label={inList ? "Remove from watchlist" : "Add to watchlist"}
+            short={inList ? "Saved" : "Watchlist"}
+            mobileText
+            onClick={toggleWatchlist}
+          >
+            {inList ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+          </PlayerIconButton>
+          <PlayerIconButton label="Share" short="Share" mobileText onClick={shareLink}>
+            <Share2 className="h-4 w-4" />
+          </PlayerIconButton>
+        </div>
+
+        <div className="ml-auto hidden shrink-0 items-center gap-1 sm:flex sm:gap-1.5">
           <PlayerIconButton label="Download" onClick={() => setDownloadOpen(true)}>
             <Download className="h-4 w-4" />
           </PlayerIconButton>
@@ -436,11 +551,86 @@ const MoviePlayer = ({
         </div>
       </div>
 
-      {isProtected && (
-        <p className="px-3 pb-2 bg-card text-[10.5px] leading-snug text-muted-foreground">
-          For no redirects, turn on "Turn off ads". If the video doesn't play, turn it off to keep enjoying your show.
-        </p>
-      )}
+      <p className="px-3 pb-2 bg-card text-[10.5px] leading-snug text-muted-foreground">
+        The toggle applies iframe restrictions across servers; the shield marks providers known to support them. Restrictions may affect playback and cannot guarantee all ads are blocked.
+      </p>
+
+      <Dialog
+        open={customServerOpen}
+        onOpenChange={(open) => {
+          setCustomServerOpen(open);
+          if (!open) setCustomDomainError("");
+        }}
+      >
+        <DialogContent className="w-[calc(100%-2rem)] max-w-sm rounded-2xl border-border/60 bg-background">
+          <DialogHeader>
+            <DialogTitle>Add a custom server</DialogTitle>
+            <DialogDescription>
+              Enter the server domain only. CloudPie adds the standard movie or TV embed path and title details.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={saveCustomServer} className="space-y-3">
+            <label htmlFor="bb-custom-server-domain" className="block text-xs font-medium text-foreground">
+              Server domain
+            </label>
+            <input
+              id="bb-custom-server-domain"
+              type="text"
+              inputMode="url"
+              autoComplete="url"
+              autoFocus
+              value={customDomainInput}
+              onChange={(event) => {
+                setCustomDomainInput(event.target.value);
+                setCustomDomainError("");
+              }}
+              placeholder="example.com"
+              className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            />
+            <p className="text-[11px] leading-relaxed text-muted-foreground">
+              We’ll use <code>/movie/ID</code> or <code>/tv/ID/SEASON/EPISODE</code>. Only add a domain you trust.
+            </p>
+            {customDomainError && (
+              <p role="alert" className="text-xs text-destructive">{customDomainError}</p>
+            )}
+            <div className="flex justify-end gap-2">
+              {customDomain && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      localStorage.removeItem(CUSTOM_SERVER_KEY);
+                    } catch {
+                      setCustomDomainError("Couldn't remove the saved domain from this device.");
+                      return;
+                    }
+                    setCustomDomain("");
+                    setCustomDomainInput("");
+                    setCustomServerOpen(false);
+                    if (server === "custom") pickServer("cinesrc");
+                  }}
+                  className="mr-auto rounded-lg px-3 py-2 text-xs font-semibold text-destructive hover:bg-destructive/10"
+                >
+                  Remove
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setCustomServerOpen(false)}
+                className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90"
+              >
+                Save server
+              </button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <DownloadSourceSheet
         open={downloadOpen}
@@ -465,11 +655,13 @@ export default MoviePlayer;
 const PlayerIconButton = ({
   label,
   short,
+  mobileText = false,
   onClick,
   children,
 }: {
   label: string;
   short?: string;
+  mobileText?: boolean;
   onClick: () => void;
   children: React.ReactNode;
 }) => (
@@ -478,11 +670,11 @@ const PlayerIconButton = ({
     title={label}
     aria-label={label}
     onClick={onClick}
-    className="group flex shrink-0 flex-row items-center text-[10px] font-medium text-muted-foreground transition active:scale-95 sm:w-auto sm:h-9 sm:flex-row sm:gap-1.5 sm:rounded-full sm:bg-secondary sm:px-3 sm:text-[12px] sm:font-semibold sm:text-foreground sm:ring-1 sm:ring-border/60 sm:hover:bg-primary sm:hover:text-primary-foreground sm:hover:ring-primary"
+    className="group flex shrink-0 flex-row items-center gap-1 text-[10px] font-medium text-muted-foreground transition active:scale-95 sm:w-auto sm:h-9 sm:flex-row sm:gap-1.5 sm:rounded-full sm:bg-secondary sm:px-3 sm:text-[12px] sm:font-semibold sm:text-foreground sm:ring-1 sm:ring-border/60 sm:hover:bg-primary sm:hover:text-primary-foreground sm:hover:ring-primary"
   >
     <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary/15 text-primary ring-1 ring-primary/30 group-active:bg-primary group-active:text-primary-foreground sm:h-auto sm:w-auto sm:rounded-none sm:bg-transparent sm:text-current sm:ring-0">
       {children}
     </span>
-    <span className="hidden sm:inline">{short ?? label}</span>
+    <span className={mobileText ? "inline sm:hidden" : "hidden sm:inline"}>{short ?? label}</span>
   </button>
 );
