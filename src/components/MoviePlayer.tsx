@@ -5,6 +5,13 @@ import { toast } from "sonner";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { toggleMyList, isInMyList } from "@/hooks/useMyList";
 import DownloadSourceSheet from "@/components/DownloadSourceSheet";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { trackMediaView } from "@/lib/analytics";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -292,74 +299,78 @@ const MoviePlayer = ({
           }}
           onError={() => setFailed(true)}
         />
-        {failed && (
-          <div role="alert" className="absolute inset-0 z-10 grid place-items-center overflow-y-auto bg-slate-950/80 p-3 backdrop-blur-md sm:p-6">
-            <section className="w-full max-w-lg rounded-[26px] border border-blue-400/20 bg-slate-950/90 p-4 text-center shadow-2xl shadow-blue-950/40 sm:p-6">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-blue-300">
-                Playback help
-              </p>
-              <h2 className="mt-2 text-base font-bold text-white sm:text-lg">
-                {title ? `${title} isn't playing` : "This video isn't playing"}
-              </h2>
-              <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-slate-300">
-                Wait a little longer, or switch to another server and try again.
-              </p>
-
-              <div className="mt-4 grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  autoFocus
-                  onClick={() => pickServer(nextServer.id)}
-                  className="rounded-2xl border border-blue-300/30 bg-blue-500 px-3 py-3 text-left text-white shadow-lg shadow-blue-950/30 transition hover:bg-blue-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-200"
-                >
-                  <span className="block text-[9px] font-semibold uppercase tracking-wider text-blue-100">
-                    Recommended
-                  </span>
-                  <span className="mt-0.5 block text-xs font-bold">
-                    Try {nextServer.label}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFailed(false)}
-                  className="rounded-2xl border border-white/10 bg-white/[0.06] px-3 py-3 text-left text-white transition hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-300"
-                >
-                  <span className="block text-[9px] font-semibold uppercase tracking-wider text-slate-400">
-                    Continue
-                  </span>
-                  <span className="mt-0.5 block text-xs font-bold">Keep waiting</span>
-                </button>
-              </div>
-
-              <div className="mt-4 grid max-h-28 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">
-                {servers.map((candidate) => (
-                  <button
-                    key={candidate.id}
-                    type="button"
-                    aria-pressed={candidate.id === active.id}
-                    onClick={() => pickServer(candidate.id)}
-                    className={`rounded-xl border px-3 py-2 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-300 ${
-                      candidate.id === active.id
-                        ? "border-blue-400/50 bg-blue-500/15 text-white"
-                        : "border-white/10 bg-white/[0.04] text-slate-200 hover:border-blue-300/30 hover:bg-blue-500/10"
-                    }`}
-                  >
-                    <span className="block truncate text-[11px] font-semibold">
-                      {candidate.label}
-                    </span>
-                    <span className="mt-0.5 block text-[9px] text-slate-400">
-                      {candidate.id === active.id ? "Current server" : "Switch server"}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </section>
-          </div>
-        )}
       </div>
 
+      <Dialog open={failed} onOpenChange={setFailed}>
+        <DialogContent
+          role="alertdialog"
+          className="w-[calc(100%-2rem)] max-w-lg rounded-[26px] border border-blue-400/20 bg-slate-950/95 p-4 text-white shadow-2xl shadow-blue-950/40 sm:p-6"
+        >
+          <DialogHeader className="text-center">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-blue-300">
+              Playback help
+            </p>
+            <DialogTitle className="text-base font-bold text-white sm:text-lg">
+              {title ? `${title} isn't playing` : "This video isn't playing"}
+            </DialogTitle>
+            <DialogDescription className="mx-auto max-w-sm text-xs leading-relaxed text-slate-300">
+              Wait a little longer, or switch to another server and try again.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              autoFocus
+              onClick={() => pickServer(nextServer.id)}
+              className="rounded-2xl border border-blue-300/30 bg-blue-500 px-3 py-3 text-left text-white shadow-lg shadow-blue-950/30 transition hover:bg-blue-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-200"
+            >
+              <span className="block text-[9px] font-semibold uppercase tracking-wider text-blue-100">
+                Recommended
+              </span>
+              <span className="mt-0.5 block text-xs font-bold">
+                Try {nextServer.label}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setFailed(false)}
+              className="rounded-2xl border border-white/10 bg-white/[0.06] px-3 py-3 text-left text-white transition hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-300"
+            >
+              <span className="block text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+                Continue
+              </span>
+              <span className="mt-0.5 block text-xs font-bold">Keep waiting</span>
+            </button>
+          </div>
+
+          <div className="grid max-h-28 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">
+            {servers.map((candidate) => (
+              <button
+                key={candidate.id}
+                type="button"
+                aria-pressed={candidate.id === active.id}
+                onClick={() => pickServer(candidate.id)}
+                className={`rounded-xl border px-3 py-2 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-300 ${
+                  candidate.id === active.id
+                    ? "border-blue-400/50 bg-blue-500/15 text-white"
+                    : "border-white/10 bg-white/[0.04] text-slate-200 hover:border-blue-300/30 hover:bg-blue-500/10"
+                }`}
+              >
+                <span className="block truncate text-[11px] font-semibold">
+                  {candidate.label}
+                </span>
+                <span className="mt-0.5 block text-[9px] text-slate-400">
+                  {candidate.id === active.id ? "Current server" : "Switch server"}
+                </span>
+              </button>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+
       {/* Toolbar: server switcher + quick actions */}
-      <div className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-2 bg-card border-t border-border/60 flex-nowrap overflow-x-auto scrollbar-hide">
+      <div className="flex flex-wrap items-center gap-1 px-2 py-2 bg-card border-t border-border/60 sm:flex-nowrap sm:gap-2 sm:px-3">
         <div className="relative shrink-0">
           <label className="sr-only" htmlFor="bb-server-select">
             Server
@@ -368,7 +379,7 @@ const MoviePlayer = ({
             id="bb-server-select"
             value={active?.id}
             onChange={(e) => pickServer(e.target.value)}
-            className="h-9 max-w-[120px] sm:max-w-none appearance-none rounded-md border border-border/60 bg-foreground/5 pl-2 sm:pl-3 pr-7 sm:pr-8 text-[12px] font-semibold text-foreground"
+            className="h-8 w-[84px] max-w-[84px] appearance-none rounded-md border border-border/60 bg-foreground/5 pl-1.5 pr-5 text-[10px] font-semibold text-foreground sm:h-9 sm:w-auto sm:max-w-none sm:pl-3 sm:pr-8 sm:text-[12px]"
           >
             {servers.map((s) => (
               <option key={s.id} value={s.id} className="bg-background text-foreground">
@@ -377,12 +388,12 @@ const MoviePlayer = ({
               </option>
             ))}
           </select>
-          <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-foreground/70" />
+          <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 h-3 w-3 -translate-y-1/2 text-foreground/70 sm:right-2 sm:h-3.5 sm:w-3.5" />
         </div>
         <button
           type="button"
           onClick={() => setFailed(true)}
-          className="h-8 shrink-0 whitespace-nowrap rounded-full border border-blue-400/30 bg-blue-500/10 px-3 text-[11px] font-semibold text-blue-300 transition hover:bg-blue-500/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
+          className="h-8 shrink-0 whitespace-nowrap rounded-full border border-blue-400/30 bg-blue-500/10 px-2 text-[10px] font-semibold text-blue-300 transition hover:bg-blue-500/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 sm:px-3 sm:text-[11px]"
         >
           Not playing?
         </button>
@@ -391,7 +402,7 @@ const MoviePlayer = ({
             type="button"
             onClick={toggleProtection}
             aria-pressed={protection}
-            className={`h-8 shrink-0 whitespace-nowrap rounded-full px-2.5 sm:px-3 text-[11px] font-semibold transition ${
+            className={`h-8 shrink-0 whitespace-nowrap rounded-full px-2 sm:px-3 text-[10px] font-semibold transition sm:text-[11px] ${
               protection
                 ? "bg-primary text-primary-foreground"
                 : "bg-primary/15 text-primary ring-1 ring-primary/50 animate-pulse shadow-[0_0_14px_hsl(var(--primary)/0.7)]"
@@ -401,7 +412,7 @@ const MoviePlayer = ({
           </button>
         )}
 
-        <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
+        <div className="ml-auto flex w-full shrink-0 items-center justify-end gap-1 sm:w-auto sm:gap-1.5">
           <PlayerIconButton label="Download" onClick={() => setDownloadOpen(true)}>
             <Download className="h-4 w-4" />
           </PlayerIconButton>

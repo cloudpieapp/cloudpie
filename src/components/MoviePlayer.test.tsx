@@ -37,13 +37,15 @@ describe("MoviePlayer", () => {
       vi.advanceTimersByTime(12_000);
     });
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Sample movie isn't playing");
+    const fallback = screen.getByRole("alertdialog");
+    expect(fallback).toHaveTextContent("Sample movie isn't playing");
+    expect(fallback.closest(".bb-player-shell")).toBeNull();
     const tryNext = screen.getByRole("button", { name: /Try Nova/ });
     expect(tryNext).toHaveFocus();
 
     fireEvent.click(tryNext);
 
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(screen.getByTitle("Watch Sample movie")).toHaveAttribute(
       "src",
       expect.stringContaining("moviesapi.to"),
@@ -59,7 +61,7 @@ describe("MoviePlayer", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Not playing?" }));
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Sample movie isn't playing");
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Sample movie isn't playing");
     expect(screen.getByRole("button", { name: /Try Nova/ })).toBeInTheDocument();
   });
 });
