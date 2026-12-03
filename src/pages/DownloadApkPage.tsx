@@ -213,7 +213,7 @@ const DownloadApkPage = () => {
           <div className="mt-6">
             {canDownload ? (
               <a
-                href={`${SHARE_URL}/downloads/app-release.apk`}
+                href="/downloads/app-release.apk"
                 download="CloudPie.apk"
                 className="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3.5 text-sm font-semibold text-primary-foreground transition hover:brightness-110"
               >

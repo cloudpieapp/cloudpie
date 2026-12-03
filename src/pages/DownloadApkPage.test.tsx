@@ -42,7 +42,7 @@ describe("DownloadApkPage", () => {
     expect(screen.getByText("5 / 5 invites")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /download cloudpie for android/i }),
-    ).toHaveAttribute("href", "https://cloudpie.space/downloads/app-release.apk");
+    ).toHaveAttribute("href", "/downloads/app-release.apk");
 
     fireEvent.click(whatsapp);
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "5");
